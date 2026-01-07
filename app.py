@@ -12,9 +12,9 @@ import os
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///superheroes.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['MAIL_SERVER'] = 'smtp.gmail.com'
-app.config['MAIL_PORT'] = 587
-app.config['MAIL_USE_TLS'] = True
+app.config['MAIL_SERVER'] = os.environ.get('MAIL_SERVER')
+app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT', 0)) if os.environ.get('MAIL_PORT') else 587
+app.config['MAIL_USE_TLS'] = os.environ.get('MAIL_USE_TLS', 'True') == 'True'
 app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
 app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
 
@@ -71,11 +71,12 @@ class HeroPower(db.Model):
             raise ValueError("Strength must be 'Strong', 'Weak', or 'Average'")
         return strength
     
-    def to_dict(self):
-        return {
-            'id': self.id, 'hero_id': self.hero_id, 'power_id': self.power_id,
-            'strength': self.strength, 'hero': self.hero.to_dict(), 'power': self.power.to_dict()
-        }
+    def to_dict(self, include_relations=True):
+        data = {'id': self.id, 'hero_id': self.hero_id, 'power_id': self.power_id, 'strength': self.strength}
+        if include_relations:
+            data['hero'] = self.hero.to_dict()
+            data['power'] = self.power.to_dict()
+        return data
 
 
 
@@ -105,6 +106,8 @@ def update_power(id):
         return jsonify({'error': 'Power not found'}), 404
     
     data = request.get_json()
+    if not data:
+        return jsonify({'errors': ['Invalid or missing JSON']}), 400
     if 'description' in data:
         try:
             power.description = data['description']
@@ -117,6 +120,8 @@ def update_power(id):
 @app.route('/hero_powers', methods=['POST'])
 def create_hero_power():
     data = request.get_json()
+    if not data:
+        return jsonify({'errors': ['Invalid or missing JSON']}), 400
     try:
         if not all(key in data for key in ['strength', 'hero_id', 'power_id']):
             return jsonify({'errors': ['Missing required fields']}), 400
@@ -136,17 +141,18 @@ def create_hero_power():
                 msg.body = f"{hero_power.hero.name} now has {hero_power.power.name} with {hero_power.strength} strength."
                 mail.send(msg)
         except Exception as e:
-            print(f"Email failed: {e}")
+            app.logger.warning(f"Email failed: {e}")
         
         return jsonify(hero_power.to_dict()), 201
     except ValueError as e:
         db.session.rollback()
         return jsonify({'errors': [str(e)]}), 400
-    except Exception:
+    except Exception as e:
         db.session.rollback()
+        app.logger.exception("Error creating hero power")
         return jsonify({'errors': ['An error occurred']}), 400
 
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG', 'False') == 'True')

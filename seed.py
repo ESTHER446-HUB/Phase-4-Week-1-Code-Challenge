@@ -25,20 +25,17 @@ def seed_data():
             Power(name="elasticity", description="can stretch the human body to extreme lengths")
         ]
         
-        for hero in heroes:
-            db.session.add(hero)
-        for power in powers:
-            db.session.add(power)
+        db.session.add_all(heroes)
+        db.session.add_all(powers)
         db.session.commit()
         
         hero_powers = [
-            HeroPower(strength="Strong", hero_id=1, power_id=2),
-            HeroPower(strength="Average", hero_id=2, power_id=1),
-            HeroPower(strength="Weak", hero_id=3, power_id=3),
+            HeroPower(strength="Strong", hero_id=heroes[0].id, power_id=powers[1].id),
+            HeroPower(strength="Average", hero_id=heroes[1].id, power_id=powers[0].id),
+            HeroPower(strength="Weak", hero_id=heroes[2].id, power_id=powers[2].id),
         ]
         
-        for hp in hero_powers:
-            db.session.add(hp)
+        db.session.add_all(hero_powers)
         db.session.commit()
         print("Database seeded successfully!")
 
